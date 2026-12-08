@@ -223,7 +223,6 @@ const AddressForm = () => {
   //   }
   // }
 
- 
   // =========================
   // PRICING
   // =========================
@@ -235,7 +234,7 @@ const AddressForm = () => {
 
   const total = Number((subtotal + shipping + tax).toFixed(2));
 
-   async function handlePayment() {
+  async function handlePayment() {
     const accessToken = localStorage.getItem("accessToken");
 
     try {
@@ -254,7 +253,7 @@ const AddressForm = () => {
       if (!cart?.items || cart.items.length === 0) {
         toast.error("Your cart is empty");
         return;
-      }
+      } 
 
       // ---------------------------------------
       // 3. Check selected address
@@ -502,7 +501,7 @@ const AddressForm = () => {
       rzp.open();
     } catch (error) {
       console.error("Payment processing error:", error.response?.data || error);
-      console.log("Error in HandlePayment",error);
+      console.log("Error in HandlePayment", error);
       if (error.response?.status === 401) {
         toast.error("Session expired. Please login again.");
         localStorage.removeItem("accessToken");

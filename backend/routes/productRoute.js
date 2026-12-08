@@ -10,3 +10,4 @@ router.get('/getallproducts',getAllProducts)//anyone can access the allProducts 
 router.delete('/delete/:id',isAuthenticated,isAdmin,deleteProduct);
 router.put('/update/:productId',isAuthenticated,isAdmin,multipleUpload,updateProduct)
 export default router;
+

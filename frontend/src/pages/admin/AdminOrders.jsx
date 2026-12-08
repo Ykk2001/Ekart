@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
+
 import {
   Box,
   Card,
@@ -21,31 +22,70 @@ import {
   Avatar,
   IconButton,
   Tooltip,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  MenuItem,
+  Alert,
 } from "@mui/material";
+
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import LocalShippingOutlinedIcon from "@mui/icons-material/LocalShippingOutlined";
+
+// Order delivery status sequence
+const ORDER_STATUSES = [
+  "Pending",
+  "Confirmed",
+  "Processing",
+  "Shipped",
+  "Out for delivery",
+  "Delivered",
+];
 
 const AdminOrders = () => {
+  // Orders state
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Pagination state
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
+  // Status dialog state
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [nextStatus, setNextStatus] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [statusError, setStatusError] = useState("");
+
   const accessToken = localStorage.getItem("accessToken");
 
+  // ==========================================
+  // FETCH ALL ORDERS
+  // ==========================================
+
   const fetchOrders = async () => {
-    setLoading(true);
     try {
+      setLoading(true);
+
       const { data } = await axios.get(
         `${import.meta.env.VITE_URL}/api/v1/orders/all`,
         {
-          headers: { Authorization: `Bearer ${accessToken}` },
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
         },
       );
+
       if (data.success) {
         setOrders(data.orders || []);
-        console.log("All orders in AdminOrders Component",data,data.orders)
+        console.log("All orders:", data.orders);
       }
     } catch (error) {
       console.error("Failed to fetch admin orders:", error);
@@ -58,6 +98,10 @@ const AdminOrders = () => {
     fetchOrders();
   }, [accessToken]);
 
+  // ==========================================
+  // PAGINATION
+  // ==========================================
+
   const handleChangePage = (event, newPage) => {
     setPage(newPage);
   };
@@ -67,8 +111,104 @@ const AdminOrders = () => {
     setPage(0);
   };
 
+  // ==========================================
+  // GET NEXT DELIVERY STATUS
+  // ==========================================
+
+  const getNextStatus = (currentStatus) => {
+    const currentIndex = ORDER_STATUSES.indexOf(currentStatus || "Pending");
+
+    if (currentIndex === -1 || currentIndex === ORDER_STATUSES.length - 1) {
+      return "";
+    }
+
+    return ORDER_STATUSES[currentIndex + 1];
+  };
+
+  // ==========================================
+  // OPEN STATUS DIALOG
+  // ==========================================
+
+  const openStatusDialog = (order) => {
+    const next = getNextStatus(order.orderStatus);
+
+    setSelectedOrder(order);
+    setNextStatus(next);
+    setStatusMessage("");
+    setStatusError("");
+    setStatusDialogOpen(true);
+  };
+
+  // ==========================================
+  // CLOSE STATUS DIALOG
+  // ==========================================
+
+  const closeStatusDialog = () => {
+    if (updatingStatus) return;
+
+    setStatusDialogOpen(false);
+    setSelectedOrder(null);
+    setNextStatus("");
+    setStatusMessage("");
+    setStatusError("");
+  };
+
+  // ==========================================
+  // UPDATE ORDER STATUS
+  // ==========================================
+
+  const handleUpdateOrderStatus = async () => {
+    if (!selectedOrder || !nextStatus) return;
+
+    try {
+      setUpdatingStatus(true);
+      setStatusError("");
+
+      const { data } = await axios.put(
+        `${import.meta.env.VITE_URL}/api/v1/orders/${selectedOrder._id}/status`,
+        {
+          orderStatus: nextStatus,
+          message: statusMessage.trim(),
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
+          },
+        },
+      );
+
+      if (data.success) {
+
+        // Update the selected order in the existing orders array
+        // setOrders((previousOrders) =>
+        //   previousOrders.map((order) =>
+        //     order._id === selectedOrder._id ? data.order : order,
+        //   ),
+        // );
+
+        await fetchOrders();
+
+        closeStatusDialog();
+      }
+    } catch (error) {
+      console.error("Order status update failed:", error);
+
+      setStatusError(
+        error.response?.data?.message ||
+          "Unable to update order status. Please try again.",
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  // ==========================================
+  // STATUS CHIP DESIGN
+  // ==========================================
+
   const getStatusChip = (status) => {
     const s = status?.toLowerCase();
+
     if (s === "paid" || s === "completed" || s === "delivered") {
       return (
         <Chip
@@ -86,7 +226,14 @@ const AdminOrders = () => {
         />
       );
     }
-    if (s === "pending" || s === "processing") {
+
+    if (
+      s === "pending" ||
+      s === "processing" ||
+      s === "confirmed" ||
+      s === "shipped" ||
+      s === "out for delivery"
+    ) {
       return (
         <Chip
           label={status}
@@ -103,6 +250,7 @@ const AdminOrders = () => {
         />
       );
     }
+
     if (s === "failed" || s === "cancelled") {
       return (
         <Chip
@@ -120,6 +268,22 @@ const AdminOrders = () => {
         />
       );
     }
+
+    if (s === "refunded") {
+      return (
+        <Chip
+          label={status}
+          size="medium"
+          sx={{
+            fontWeight: 700,
+            bgcolor: "#eff6ff",
+            color: "#2563eb",
+            border: "1px solid #bfdbfe",
+          }}
+        />
+      );
+    }
+
     return (
       <Chip
         label={status || "Unknown"}
@@ -137,6 +301,10 @@ const AdminOrders = () => {
     );
   };
 
+  // ==========================================
+  // JSX
+  // ==========================================
+
   return (
     <Box
       sx={{
@@ -151,7 +319,8 @@ const AdminOrders = () => {
       }}
     >
       <Container maxWidth="xl" sx={{ px: { xs: 0, sm: 1 } }}>
-        {/* Header Section */}
+        {/* HEADER SECTION */}
+
         <Box
           sx={{
             display: "flex",
@@ -171,6 +340,7 @@ const AdminOrders = () => {
             >
               Orders Management
             </Typography>
+
             <Typography
               variant="body1"
               color="#64748b"
@@ -185,6 +355,7 @@ const AdminOrders = () => {
           <Tooltip title="Refresh Orders">
             <IconButton
               onClick={fetchOrders}
+              disabled={loading}
               sx={{
                 bgcolor: "#fff",
                 border: "1px solid #e2e8f0",
@@ -198,7 +369,8 @@ const AdminOrders = () => {
           </Tooltip>
         </Box>
 
-        {/* Orders Card */}
+        {/* ORDERS CARD */}
+
         <Card
           elevation={0}
           sx={{
@@ -223,6 +395,7 @@ const AdminOrders = () => {
                 >
                   <ReceiptLongOutlinedIcon fontSize="medium" />
                 </Box>
+
                 <Typography
                   variant="h6"
                   fontWeight={700}
@@ -231,6 +404,7 @@ const AdminOrders = () => {
                 >
                   All Orders
                 </Typography>
+
                 <Chip
                   label={orders.length}
                   size="small"
@@ -245,6 +419,7 @@ const AdminOrders = () => {
               </Stack>
             }
           />
+
           <Divider />
 
           {loading ? (
@@ -263,6 +438,7 @@ const AdminOrders = () => {
               <ReceiptLongOutlinedIcon
                 sx={{ fontSize: 72, color: "#cbd5e1", mb: 2 }}
               />
+
               <Typography
                 variant="h6"
                 fontWeight={600}
@@ -271,6 +447,7 @@ const AdminOrders = () => {
               >
                 No orders found
               </Typography>
+
               <Typography variant="body1" color="#94a3b8" mt={0.5}>
                 There are no placed customer orders to display.
               </Typography>
@@ -278,77 +455,35 @@ const AdminOrders = () => {
           ) : (
             <>
               <TableContainer component={Paper} elevation={0}>
-                <Table sx={{ minWidth: 800 }} aria-label="admin orders table">
+                <Table sx={{ minWidth: 1100 }} aria-label="admin orders table">
                   <TableHead sx={{ backgroundColor: "#f8fafc" }}>
                     <TableRow>
-                      <TableCell
-                        sx={{
-                          fontWeight: 700,
-                          color: "#64748b",
-                          fontSize: "0.875rem",
-                          py: 2.2,
-                          letterSpacing: "0.5px",
-                        }}
-                      >
-                        ORDER ID
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 700,
-                          color: "#64748b",
-                          fontSize: "0.875rem",
-                          py: 2.2,
-                          letterSpacing: "0.5px",
-                        }}
-                      >
-                        USER
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 700,
-                          color: "#64748b",
-                          fontSize: "0.875rem",
-                          py: 2.2,
-                          letterSpacing: "0.5px",
-                        }}
-                      >
-                        PRODUCTS
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 700,
-                          color: "#64748b",
-                          fontSize: "0.875rem",
-                          py: 2.2,
-                          letterSpacing: "0.5px",
-                        }}
-                      >
-                        AMOUNT
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 700,
-                          color: "#64748b",
-                          fontSize: "0.875rem",
-                          py: 2.2,
-                          letterSpacing: "0.5px",
-                        }}
-                      >
-                        STATUS
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 700,
-                          color: "#64748b",
-                          fontSize: "0.875rem",
-                          py: 2.2,
-                          letterSpacing: "0.5px",
-                        }}
-                      >
-                        DATE
-                      </TableCell>
+                      {[
+                        "ORDER ID",
+                        "USER",
+                        "PRODUCTS",
+                        "AMOUNT",
+                        "PAYMENT STATUS",
+                        "DELIVERY STATUS",
+                        "ACTION",
+                        "DATE",
+                      ].map((heading) => (
+                        <TableCell
+                          key={heading}
+                          sx={{
+                            fontWeight: 700,
+                            color: "#64748b",
+                            fontSize: "0.875rem",
+                            py: 2.2,
+                            letterSpacing: "0.5px",
+                          }}
+                        >
+                          {heading}
+                        </TableCell>
+                      ))}
                     </TableRow>
                   </TableHead>
+
                   <TableBody>
                     {orders
                       .slice(
@@ -360,11 +495,14 @@ const AdminOrders = () => {
                           key={order._id}
                           hover
                           sx={{
-                            "&:last-child td, &:last-child th": { border: 0 },
+                            "&:last-child td, &:last-child th": {
+                              border: 0,
+                            },
                             transition: "background-color 0.15s ease-in-out",
                           }}
                         >
-                          {/* Order ID */}
+                          {/* ORDER ID */}
+
                           <TableCell sx={{ py: 2.5 }}>
                             <Typography
                               fontFamily="monospace"
@@ -376,7 +514,8 @@ const AdminOrders = () => {
                             </Typography>
                           </TableCell>
 
-                          {/* Customer */}
+                          {/* CUSTOMER */}
+
                           <TableCell sx={{ py: 2.5 }}>
                             <Stack
                               direction="row"
@@ -399,14 +538,19 @@ const AdminOrders = () => {
                                   <PersonOutlineOutlinedIcon fontSize="medium" />
                                 )}
                               </Avatar>
+
                               <Box>
                                 <Typography
                                   fontWeight={600}
                                   color="#1e293b"
                                   fontSize="0.95rem"
                                 >
-                                  {order.user?.firstName || "Unknown User"}
+                                  {order.user
+                                    ? `${order.user.firstName || ""} ${order.user.lastName || ""}`.trim() ||
+                                      "Unknown User"
+                                    : "Unknown User"}
                                 </Typography>
+
                                 <Typography
                                   color="#64748b"
                                   fontSize="0.85rem"
@@ -418,7 +562,8 @@ const AdminOrders = () => {
                             </Stack>
                           </TableCell>
 
-                          {/* Products */}
+                          {/* PRODUCTS */}
+
                           <TableCell sx={{ py: 2.5 }}>
                             <Stack spacing={0.6}>
                               {order.products?.map((p, idx) => {
@@ -429,6 +574,7 @@ const AdminOrders = () => {
                                   p.productId?.title ||
                                   p.productId?.name ||
                                   "Product";
+
                                 return (
                                   <Typography
                                     key={idx}
@@ -455,7 +601,8 @@ const AdminOrders = () => {
                             </Stack>
                           </TableCell>
 
-                          {/* Total Amount */}
+                          {/* TOTAL AMOUNT */}
+
                           <TableCell sx={{ py: 2.5 }}>
                             <Typography
                               fontWeight={700}
@@ -466,12 +613,61 @@ const AdminOrders = () => {
                             </Typography>
                           </TableCell>
 
-                          {/* Status */}
+                          {/* PAYMENT STATUS */}
+
                           <TableCell sx={{ py: 2.5 }}>
                             {getStatusChip(order.status)}
                           </TableCell>
 
-                          {/* Date */}
+                          {/* DELIVERY STATUS */}
+
+                          <TableCell sx={{ py: 2.5 }}>
+                            {getStatusChip(order.orderStatus || "Pending")}
+                          </TableCell>
+
+                          {/* ACTION */}
+
+                          <TableCell sx={{ py: 2.5 }}>
+                            {order.status !== "Paid" ? (
+                              <Typography
+                                color="text.secondary"
+                                variant="body2"
+                              >
+                                Payment required
+                              </Typography>
+                            ) : ["Delivered", "Cancelled"].includes(
+                                order.orderStatus,
+                              ) ? (
+                              <Chip
+                                label={order.orderStatus}
+                                size="small"
+                                color={
+                                  order.orderStatus === "Delivered"
+                                    ? "success"
+                                    : "error"
+                                }
+                                variant="outlined"
+                              />
+                            ) : (
+                              <Button
+                                variant="contained"
+                                size="small"
+                                startIcon={<LocalShippingOutlinedIcon />}
+                                onClick={() => openStatusDialog(order)}
+                                sx={{
+                                  textTransform: "none",
+                                  borderRadius: 2,
+                                  fontWeight: 600,
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                Update Status
+                              </Button>
+                            )}
+                          </TableCell>
+
+                          {/* DATE */}
+
                           <TableCell sx={{ py: 2.5 }}>
                             <Typography color="#64748b" fontSize="0.95rem">
                               {order.createdAt
@@ -491,6 +687,8 @@ const AdminOrders = () => {
                   </TableBody>
                 </Table>
               </TableContainer>
+
+              {/* PAGINATION */}
 
               <TablePagination
                 rowsPerPageOptions={[5, 10, 25]}
@@ -516,6 +714,80 @@ const AdminOrders = () => {
             </>
           )}
         </Card>
+
+        {/* UPDATE STATUS DIALOG */}
+
+        <Dialog
+          open={statusDialogOpen}
+          onClose={closeStatusDialog}
+          fullWidth
+          maxWidth="sm"
+        >
+          <DialogTitle fontWeight={700}>Update Order Status</DialogTitle>
+
+          <DialogContent>
+            {selectedOrder && (
+              <Stack spacing={2.5} mt={1}>
+                <Alert severity="info">
+                  Updating order #{selectedOrder._id.slice(-8)}
+                </Alert>
+
+                <Box>
+                  <Typography variant="body2" color="text.secondary">
+                    Current delivery status
+                  </Typography>
+
+                  <Typography fontWeight={700}>
+                    {selectedOrder.orderStatus || "Pending"}
+                  </Typography>
+                </Box>
+
+                <TextField
+                  select
+                  fullWidth
+                  label="Next Delivery Status"
+                  value={nextStatus}
+                  onChange={(e) => setNextStatus(e.target.value)}
+                  disabled={!nextStatus}
+                >
+                  {nextStatus && (
+                    <MenuItem value={nextStatus}>{nextStatus}</MenuItem>
+                  )}
+                </TextField>
+
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={3}
+                  label="Status Update Message (Optional)"
+                  placeholder="Example: Your order has been shipped."
+                  value={statusMessage}
+                  onChange={(e) => setStatusMessage(e.target.value)}
+                />
+
+                {statusError && <Alert severity="error">{statusError}</Alert>}
+              </Stack>
+            )}
+          </DialogContent>
+
+          <DialogActions sx={{ px: 3, pb: 2.5 }}>
+            <Button
+              onClick={closeStatusDialog}
+              disabled={updatingStatus}
+              color="inherit"
+            >
+              Cancel
+            </Button>
+
+            <Button
+              variant="contained"
+              onClick={handleUpdateOrderStatus}
+              disabled={!nextStatus || updatingStatus}
+            >
+              {updatingStatus ? "Updating..." : "Confirm Update"}
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Container>
     </Box>
   );

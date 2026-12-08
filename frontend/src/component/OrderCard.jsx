@@ -9,8 +9,8 @@ import {
   XCircle,
   Clock3,
 } from "lucide-react";
-import React from "react";
-
+import React, { useState } from "react";
+import OrderTrackingTimeline from "./OrderTrackingTimeline";
 import {
   Box,
   Card,
@@ -22,12 +22,50 @@ import {
   Avatar,
   Paper,
   CircularProgress,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  TextField,
+  DialogActions,
 } from "@mui/material";
+
+import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
 
 import { useNavigate } from "react-router-dom";
 
-export default function OrderCard({ userOrder = [], loading = false }) {
+export default function OrderCard({
+  userOrder = [],
+  loading = false,
+  onCancelOrder,
+  allowCustomerCancel = true,
+}) {
   const navigate = useNavigate();
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+
+  const handleConfirmCancel = async () => {
+    if (!selectedOrder || cancelling) return;
+    setCancelling(true);
+    setCancelError("");
+
+    try {
+      const result = await onCancelOrder(selectedOrder._id, cancelReason);
+
+      if (result?.success) {
+        setSelectedOrder(null); //when we cancel the order then we make the setSelectedOrder as null
+        setCancelReason("");
+      } else {
+        setCancelError(result?.message || "unable to cancel the order"); // when unable to cancel the order then we set the message as unable to cNCEL THE order
+      }
+    } catch (error) {
+      setCancelError("Something went wrong");
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const getStatusConfig = (status) => {
     const currentStatus = status || "Paid";
@@ -159,7 +197,11 @@ export default function OrderCard({ userOrder = [], loading = false }) {
             }}
           >
             <CircularProgress size={38} thickness={4} />
-            <Typography variant="body1" color="text.secondary" sx={{ fontSize: "1rem" }}>
+            <Typography
+              variant="body1"
+              color="text.secondary"
+              sx={{ fontSize: "1rem" }}
+            >
               Retrieving your orders...
             </Typography>
           </Box>
@@ -176,7 +218,11 @@ export default function OrderCard({ userOrder = [], loading = false }) {
             }}
           >
             <Package size={44} color="#94a3b8" style={{ marginBottom: 12 }} />
-            <Typography variant="h6" fontWeight={700} sx={{ fontSize: "1.15rem" }}>
+            <Typography
+              variant="h6"
+              fontWeight={700}
+              sx={{ fontSize: "1.15rem" }}
+            >
               No orders found
             </Typography>
             <Typography
@@ -190,7 +236,14 @@ export default function OrderCard({ userOrder = [], loading = false }) {
         ) : (
           <Stack spacing={{ xs: 2, sm: 3 }}>
             {userOrder.map((order) => {
-              const status = getStatusConfig(order?.status);
+              const status = getStatusConfig(order?.status); //payment Status
+              //orderStatus
+              const orderStatus = order?.orderStatus || "Pending"; //order delivery  Status
+              const canCancelOrder = [
+                "Pending",
+                "Confirmed",
+                "Processing",
+              ].includes(orderStatus); // if orderStatus is pending ,Confirmed , or Processing then we can cancel the order only
 
               return (
                 <Paper
@@ -325,6 +378,24 @@ export default function OrderCard({ userOrder = [], loading = false }) {
                           flexShrink: 0,
                         }}
                       />
+
+                      {/* below is for orderStatus */}
+                      <Chip
+                        label={orderStatus}
+                        size="medium"
+                        color={
+                          orderStatus === "Delivered"
+                            ? "success"
+                            : orderStatus === "Cancelled"
+                              ? "error"
+                              : "info"
+                        }
+                        variant="outlined"
+                        sx={{
+                          fontWeight: 700,
+                          flexShrink: 0,
+                        }}
+                      />
                     </Stack>
                   </Box>
 
@@ -342,9 +413,21 @@ export default function OrderCard({ userOrder = [], loading = false }) {
                       mb: { xs: 2, sm: 2.5 },
                     }}
                   >
-                    <Stack direction="row" spacing={1} sx={{ minWidth: 0, alignItems: "center" }}>
-                      <User size={16} color="#64748b" style={{ flexShrink: 0 }} />
-                      <Typography variant="body2" color="text.secondary" sx={{ fontSize: "0.9rem", flexShrink: 0 }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ minWidth: 0, alignItems: "center" }}
+                    >
+                      <User
+                        size={16}
+                        color="#64748b"
+                        style={{ flexShrink: 0 }}
+                      />
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ fontSize: "0.9rem", flexShrink: 0 }}
+                      >
                         Customer:
                       </Typography>
                       <Typography
@@ -358,13 +441,26 @@ export default function OrderCard({ userOrder = [], loading = false }) {
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {order.user?.firstName || "Customer"} {order.user?.lastName || ""}
+                        {order.user?.firstName || "Customer"}{" "}
+                        {order.user?.lastName || ""}
                       </Typography>
                     </Stack>
 
-                    <Stack direction="row" spacing={1} sx={{ minWidth: 0, alignItems: "center" }}>
-                      <Mail size={16} color="#64748b" style={{ flexShrink: 0 }} />
-                      <Typography variant="body2" color="text.secondary" sx={{ fontSize: "0.9rem", flexShrink: 0 }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ minWidth: 0, alignItems: "center" }}
+                    >
+                      <Mail
+                        size={16}
+                        color="#64748b"
+                        style={{ flexShrink: 0 }}
+                      />
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ fontSize: "0.9rem", flexShrink: 0 }}
+                      >
                         Email:
                       </Typography>
                       <Typography
@@ -456,7 +552,9 @@ export default function OrderCard({ userOrder = [], loading = false }) {
                           <Typography
                             variant="body1"
                             fontWeight={600}
-                            title={product.productId?.productName || "Product Name"}
+                            title={
+                              product.productId?.productName || "Product Name"
+                            }
                             sx={{
                               fontSize: { xs: "0.92rem", sm: "0.98rem" },
                               lineHeight: 1.3,
@@ -481,12 +579,234 @@ export default function OrderCard({ userOrder = [], loading = false }) {
                       </Box>
                     ))}
                   </Box>
+
+                  {/* Row 4: Order Tracking Timeline */}
+                  <Box
+                    sx={{
+                      mt: 3,
+                      pt: 2.5,
+                      borderTop: "1px solid",
+                      borderColor: "grey.200",
+                    }}
+                  >
+                    <OrderTrackingTimeline
+                      orderStatus={orderStatus}
+                      order={order}
+                    />
+                  </Box>
+
+                  {/* cancel order button */}
+                  {canCancelOrder && allowCustomerCancel && (
+                    <Box
+                      sx={{
+                        display: "flex",
+                        justifyContent: "flex-end",
+                        mt: 2.5,
+                      }}
+                    >
+                      <Button
+                        variant="outlined"
+                        color="error"
+                        onClick={() => {
+                          setSelectedOrder(order);
+                          setCancelReason("");
+                          setCancelError("");
+                        }}
+                        sx={{
+                          textTransform: "none",
+                          fontWeight: 700,
+                          borderRadius: 2,
+                        }}
+                      >
+                        Cancel Order
+                      </Button>
+                    </Box>
+                  )}
                 </Paper>
               );
             })}
           </Stack>
         )}
       </CardContent>
+
+      {/* Cancel Order Confirmation dialog */}
+      <Dialog
+        open={Boolean(selectedOrder)}
+        onClose={() => {
+          if (!cancelling) {
+            setSelectedOrder(null);
+            setCancelReason("");
+            setCancelError("");
+          }
+        }}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: "40px",
+            padding: { xs: 1, sm: 1.5 },
+            maxWidth: "480px",
+            boxShadow: "0 20px 60px rgba(0,0,0,0.18)",
+          },
+        }}
+      >
+        {/* Dialog Header */}
+        <DialogTitle sx={{ pb: 1 }}>
+          <Box display="flex" alignItems="center" gap={2}>
+            <Box
+              sx={{
+                width: 48,
+                height: 48,
+                borderRadius: "14px",
+                bgcolor: "#fff0f0",
+                color: "#dc2626",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <CancelOutlinedIcon sx={{ fontSize: 28 }} />
+            </Box>
+
+            <Box>
+              <Typography fontSize="19px" fontWeight={700} color="#1e293b">
+                Cancel Order?
+              </Typography>
+              <Typography fontSize="13px" color="text.secondary">
+                We're sorry to see you go.
+              </Typography>
+            </Box>
+          </Box>
+        </DialogTitle>
+
+        {/* Dialog Content */}
+        <DialogContent sx={{ pt: 2 }}>
+          <Typography fontSize="14px" color="#64748b" mb={2}>
+            Are you sure you want to cancel this order? This action cannot be
+            undone.
+          </Typography>
+
+          {/* Order ID */}
+          <Box
+            sx={{
+              bgcolor: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              borderRadius: "10px",
+              p: 1.5,
+              mb: 2.5,
+            }}
+          >
+            <Typography fontSize="11px" color="#64748b" fontWeight={600}>
+              ORDER ID
+            </Typography>
+
+            <Typography
+              fontSize="13px"
+              fontWeight={600}
+              color="#334155"
+              sx={{ wordBreak: "break-all", mt: 0.5 }}
+            >
+              #{selectedOrder?._id}
+            </Typography>
+          </Box>
+
+          {/* Cancellation Reason */}
+          <Typography fontSize="13px" fontWeight={600} mb={1} color="#334155">
+            Reason for cancellation
+            <Typography component="span" color="text.secondary" fontSize="12px">
+              {" "}
+              (Optional)
+            </Typography>
+          </Typography>
+
+          <TextField
+            fullWidth
+            multiline
+            minRows={3}
+            maxRows={4}
+            placeholder="Please tell us why you want to cancel..."
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            disabled={cancelling}
+            sx={{
+              "& .MuiOutlinedInput-root": {
+                borderRadius: "12px",
+                fontSize: "14px",
+                bgcolor: "#fff",
+                "&:hover fieldset": {
+                  borderColor: "#94a3b8",
+                },
+                "&.Mui-focused fieldset": {
+                  borderColor: "#2563eb",
+                },
+              },
+            }}
+          />
+
+          {cancelError && (
+            <Typography color="error" fontSize="13px" mt={1}>
+              {cancelError}
+            </Typography>
+          )}
+        </DialogContent>
+
+        {/* Dialog Actions */}
+        <DialogActions
+          sx={{
+            px: 3,
+            pb: 2.5,
+            pt: 1.5,
+            gap: 1,
+            flexDirection: { xs: "column-reverse", sm: "row" },
+          }}
+        >
+          <Button
+            fullWidth
+            variant="outlined"
+            onClick={() => {
+              setSelectedOrder(null);
+              setCancelReason("");
+              setCancelError("");
+            }}
+            disabled={cancelling}
+            sx={{
+              borderRadius: "10px",
+              textTransform: "none",
+              fontWeight: 600,
+              color: "#475569",
+              borderColor: "#cbd5e1",
+              py: 1.2,
+              "&:hover": {
+                bgcolor: "#f8fafc",
+                borderColor: "#94a3b8",
+              },
+            }}
+          >
+            Keep My Order
+          </Button>
+
+          <Button
+            fullWidth
+            variant="contained"
+            color="error"
+            onClick={handleConfirmCancel}
+            disabled={cancelling}
+            sx={{
+              borderRadius: "10px",
+              textTransform: "none",
+              fontWeight: 600,
+              py: 1.2,
+              boxShadow: "none",
+              "&:hover": {
+                bgcolor: "#b91c1c",
+                boxShadow: "none",
+              },
+            }}
+          >
+            {cancelling ? "Cancelling..." : "Confirm Cancellation"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Card>
   );
 }

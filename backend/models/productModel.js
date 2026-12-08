@@ -7,7 +7,7 @@ const productSchema=new mongoose.Schema({
     },
     productName:{
         type:String,
-        required:true
+        required:true 
     },
     productDesc:{
         type:String,
@@ -22,4 +22,4 @@ const productSchema=new mongoose.Schema({
     brand:{type:String}
 },{timestamps:true})
 
-export const Product=mongoose.model("Product",productSchema);
+export const Product=mongoose.model("Product",productSchema);  

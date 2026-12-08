@@ -38,7 +38,7 @@ const ShowUserOrders = () => {
     }
   }, [params.userId])
 
-  return <OrderCard userOrder={userOrder} loading={loading} />
+  return <OrderCard userOrder={userOrder} loading={loading} allowCustomerCancel={false} />
 }
 
 export default ShowUserOrders;

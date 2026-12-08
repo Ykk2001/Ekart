@@ -53,7 +53,7 @@ export default function Login() {
       navigate('/');
 
      }
-    //  console.log("Response after login",res)
+    //  console.log("Response after login",res) 
     }
     catch(error)
     {

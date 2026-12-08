@@ -12,7 +12,7 @@ export async function isAuthenticated(req,res,next)
     return res.status(400).json({success:false,message:"Missing Token Or Invalid Token"})
    }
    //decoding the token 
-   const token=authHeader.split(' ')[1];
+   const token=authHeader.split(' ')[1]; 
    let decoded;
    try{
     decoded=jwt.verify(token,process.env.SECRET_KEY);//it it will not decoded then it will give the error 
